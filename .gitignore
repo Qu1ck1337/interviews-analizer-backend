@@ -219,3 +219,4 @@ dataset/
 results/
 
 old.env
+.DS_Store

@@ -60,7 +60,7 @@ pip install -e .[dev]
 | `RESULT_BACKEND` | backend Celery | `redis://localhost:6379/1` |
 | `STORAGE_BUCKET` | бакет для медиа/отчётов | `interviews` |
 | `STORAGE_ENDPOINT_URL` | кастомный endpoint S3 | `None` |
-| `JWT_SECRET_KEY` | секрет для подписи JWT (≥16 символов) | `change-me` |
+| `JWT_SECRET_KEY` | секрет для подписи JWT (≥16 символов) | `change-me-now-please` |
 | `USE_COOKIE_AUTH` | включить HttpOnly‑cookie | `true` |
 
 Полный список параметров см. в `app/core/config.py`.
