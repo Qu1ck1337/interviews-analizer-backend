@@ -9,9 +9,12 @@ from app.schemas.base import APIModel
 class QAPair(APIModel):
     id: UUID
     interview_id: UUID
-    question_seg_id: UUID
-    answer_seg_ids: List[UUID]
+    question: str
+    candidate_answer: str
+    right_answer: str
+    value: float
     topic: Optional[str] = None
+    timecode: float
 
 
 class QAPairList(APIModel):

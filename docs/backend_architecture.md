@@ -5,7 +5,7 @@
 ## Цели
 - Предоставить production‑готовый FastAPI API по спецификации OpenAPI.
 - Поддерживать cookie/bearer‑аутентификацию с JWT (access + refresh).
-- Хранить доменные сущности (users, interviews, jobs, transcripts, QA, scores, analyses, reports, model_runs) в PostgreSQL.
+- Хранить доменные сущности (users, interviews, jobs, transcripts, QA, mistakes, summaries, reports, model_runs) в PostgreSQL.
 - Выдавать presigned URL и управлять multipart‑загрузками через абстракцию S3‑хранилища.
 - Оркестрировать долгие задачи через брокер Celery (RabbitMQ как дефолт).
 - Отдавать прогресс job в режиме SSE.
@@ -32,8 +32,8 @@ app/
     interviews.py       # CRUD интервью и постановка job
     jobs.py             # операции с job + SSE
     transcript.py       # выборка сегментов и экспорт
-    analysis.py         # выдача аналитики и оценок
-    reports.py          # отчёты и их пересборка
+    qa.py               # выдача Q&A
+    reports.py          # отчёты, ошибки, summary
     admin.py            # поиск ModelRun
   integrations/
     storage.py          # обёртка над boto3/любым S3 API

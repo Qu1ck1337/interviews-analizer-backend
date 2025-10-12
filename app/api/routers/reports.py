@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, Response
 
 from app.api import deps
-from app.schemas import job as job_schema
 from app.schemas import report as report_schema
 from app.repositories.reports import ReportsRepository
 
@@ -35,10 +33,19 @@ async def get_report(
     return Response(content=str(payload), media_type=content_type)
 
 
-@router.post("/interviews/{interview_id}/report/regenerate", response_model=job_schema.Job)
-async def regenerate_report(
+@router.get("/interviews/{interview_id}/mistakes", response_model=report_schema.MistakeList)
+async def list_mistakes(
     interview_id: UUID,
     current_user=Depends(deps.get_current_user),
     repository: ReportsRepository = Depends(deps.get_reports_repository),
-) -> job_schema.Job:
-    return await repository.regenerate_report(interview_id=interview_id, user_id=current_user.id)
+) -> report_schema.MistakeList:
+    return await repository.list_mistakes(interview_id=interview_id, user_id=current_user.id)
+
+
+@router.get("/interviews/{interview_id}/summary", response_model=report_schema.Summary)
+async def get_summary(
+    interview_id: UUID,
+    current_user=Depends(deps.get_current_user),
+    repository: ReportsRepository = Depends(deps.get_reports_repository),
+) -> report_schema.Summary:
+    return await repository.get_summary(interview_id=interview_id, user_id=current_user.id)

@@ -11,7 +11,6 @@ from app.db.session import get_db_session
 from app.integrations.broker import BrokerClient
 from app.integrations.storage import StorageClient
 from app.repositories.admin import AdminRepository
-from app.repositories.analysis import AnalysisRepository
 from app.repositories.auth import AuthRepository
 from app.repositories.interviews import InterviewsRepository
 from app.repositories.jobs import JobsRepository
@@ -83,17 +82,10 @@ async def get_qa_repository(
     return QARepository(session=session)
 
 
-async def get_analysis_repository(
-    session: AsyncSession = Depends(get_db_session),
-) -> AnalysisRepository:
-    return AnalysisRepository(session=session)
-
-
 async def get_reports_repository(
     session: AsyncSession = Depends(get_db_session),
-    broker: BrokerClient = Depends(get_broker),
 ) -> ReportsRepository:
-    return ReportsRepository(session=session, broker=broker)
+    return ReportsRepository(session=session)
 
 
 async def get_admin_repository(

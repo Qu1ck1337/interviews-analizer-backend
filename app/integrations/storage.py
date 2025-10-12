@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Mapping
 
 
@@ -29,4 +30,7 @@ class StorageClient:
         upload_id: str,
         parts: list[tuple[int, str]],
     ) -> None:
+        raise NotImplementedError
+
+    async def download_file(self, *, key: str, destination: Path) -> Path:
         raise NotImplementedError

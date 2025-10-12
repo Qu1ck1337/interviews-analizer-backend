@@ -52,6 +52,29 @@ async def get_interview(
     return await repository.get_interview(interview_id=interview_id, user_id=current_user.id)
 
 
+@router.patch("/{interview_id}", response_model=interview_schema.Interview)
+async def update_interview(
+    interview_id: UUID,
+    payload: interview_schema.InterviewUpdateRequest,
+    current_user=Depends(deps.get_current_user),
+    repository: InterviewsRepository = Depends(deps.get_interviews_repository),
+) -> interview_schema.Interview:
+    return await repository.update_interview(
+        interview_id=interview_id,
+        user_id=current_user.id,
+        payload=payload,
+    )
+
+
+@router.delete("/{interview_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_interview(
+    interview_id: UUID,
+    current_user=Depends(deps.get_current_user),
+    repository: InterviewsRepository = Depends(deps.get_interviews_repository),
+) -> None:
+    await repository.delete_interview(interview_id=interview_id, user_id=current_user.id)
+
+
 @router.post("/{interview_id}/rebuild", response_model=job_schema.Job, status_code=status.HTTP_202_ACCEPTED)
 async def rebuild_interview(
     interview_id: UUID,

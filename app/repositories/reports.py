@@ -9,15 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models
-from app.integrations.broker import BrokerClient
-from app.schemas import job as job_schema
 from app.schemas import report as report_schema
 
 
 @dataclass
 class ReportsRepository:
     session: AsyncSession
-    broker: BrokerClient
 
     async def get_report(
         self,
@@ -59,28 +56,36 @@ class ReportsRepository:
                 return "application/json", report_schema.ReportLink(uri=report.uri)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report content unavailable")
 
-    async def regenerate_report(
+    async def list_mistakes(
         self,
         *,
         interview_id: UUID,
         user_id: UUID,
-    ) -> job_schema.Job:
+    ) -> report_schema.MistakeList:
         interview = await self.session.get(models.Interview, interview_id)
         if not interview or interview.user_id != user_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
-        job = models.Job(
-            interview_id=interview_id,
-            state=job_schema.JobState.PENDING,
-            current_step="compile_report",
-            progress=0.0,
+        stmt = (
+            select(models.Mistake)
+            .where(models.Mistake.interview_id == interview_id)
+            .order_by(models.Mistake.timecode.asc())
         )
-        self.session.add(job)
-        await self.session.flush()
-        await self.session.commit()
+        result = await self.session.execute(stmt)
+        items = [report_schema.Mistake.model_validate(obj, from_attributes=True) for obj in result.scalars().all()]
+        return report_schema.MistakeList(items=items)
 
-        await self.broker.enqueue(
-            "reports.generate",
-            payload={"interview_id": str(interview_id), "job_id": str(job.id)},
-        )
-
-        return job_schema.Job.model_validate(job, from_attributes=True)
+    async def get_summary(
+        self,
+        *,
+        interview_id: UUID,
+        user_id: UUID,
+    ) -> report_schema.Summary:
+        interview = await self.session.get(models.Interview, interview_id)
+        if not interview or interview.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
+        stmt = select(models.Summary).where(models.Summary.interview_id == interview_id)
+        result = await self.session.execute(stmt)
+        summary = result.scalar_one_or_none()
+        if not summary:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Summary not found")
+        return report_schema.Summary.model_validate(summary, from_attributes=True)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import boto3
@@ -93,3 +94,28 @@ class S3StorageClient(StorageClient):
                 ]
             },
         )
+
+    async def download_file(self, *, key: str, destination: Path) -> Path:
+        client = self._get_client()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            await asyncio.to_thread(
+                client.download_file,
+                Bucket=settings.storage_bucket,
+                Key=key,
+                Filename=str(destination),
+            )
+        except Exception:  # pragma: no cover - network fallback
+            await asyncio.to_thread(self._download_via_stream, client, key, destination)
+        return destination
+
+    def _download_via_stream(self, client: Any, key: str, destination: Path) -> None:
+        response = client.get_object(Bucket=settings.storage_bucket, Key=key)
+        body = response["Body"]
+        try:
+            with destination.open("wb") as file_obj:
+                for chunk in iter(lambda: body.read(1024 * 1024), b""):
+                    if chunk:
+                        file_obj.write(chunk)
+        finally:
+            body.close()

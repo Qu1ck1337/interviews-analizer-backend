@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     database_url: PostgresDsn = Field(
         default="postgresql+psycopg://postgres:postgres@localhost:5432/interview_analyzer"
     )
+    database_schema: str | None = None
     redis_url: str = "redis://localhost:6379/0"
 
     # Message broker (Celery)

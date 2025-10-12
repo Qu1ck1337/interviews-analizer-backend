@@ -133,6 +133,28 @@ class InterviewsRepository:
             last_job=job_schema.Job.model_validate(last_job, from_attributes=True) if last_job else None,
         )
 
+    async def update_interview(
+        self,
+        *,
+        interview_id: UUID,
+        user_id: UUID,
+        payload: interview_schema.InterviewUpdateRequest,
+    ) -> interview_schema.Interview:
+        interview = await self.session.get(models.Interview, interview_id)
+        if not interview or interview.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
+        interview.title = payload.title
+        await self.session.commit()
+        await self.session.refresh(interview)
+        return interview_schema.Interview.model_validate(interview, from_attributes=True)
+
+    async def delete_interview(self, *, interview_id: UUID, user_id: UUID) -> None:
+        interview = await self.session.get(models.Interview, interview_id)
+        if not interview or interview.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
+        await self.session.delete(interview)
+        await self.session.commit()
+
     async def rebuild_interview(
         self,
         *,
@@ -220,4 +242,5 @@ class InterviewsRepository:
         self.session.add(record)
 
     def _hash_payload(self, payload: interview_schema.InterviewCreateRequest) -> str:
-        return payload.model_dump_json(sort_keys=True)
+        data = payload.model_dump()
+        return json.dumps(data, sort_keys=True, separators=(",", ":"))

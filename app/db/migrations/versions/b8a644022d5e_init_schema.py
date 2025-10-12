@@ -1,8 +1,8 @@
-"""init models
+"""init schema
 
-Revision ID: 5c7e81db8592
+Revision ID: b8a644022d5e
 Revises: None
-Create Date: 2025-09-28 23:14:17.000609
+Create Date: 2025-10-12 20:44:57.070891
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision = '5c7e81db8592'
+revision = 'b8a644022d5e'
 down_revision = None
 branch_labels = None
 depends_on = None
@@ -75,6 +75,20 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_jobs_interview_id'), 'jobs', ['interview_id'], unique=False)
+    op.create_table('mistakes',
+    sa.Column('id', sa.Uuid(), nullable=False),
+    sa.Column('interview_id', sa.Uuid(), nullable=False),
+    sa.Column('title', sa.String(length=255), nullable=False),
+    sa.Column('severity', sa.Enum('low', 'med', 'high', name='mistake_severity'), nullable=False),
+    sa.Column('tags', postgresql.ARRAY(sa.String(length=64)), nullable=False),
+    sa.Column('quote', sa.Text(), nullable=False),
+    sa.Column('correction', sa.Text(), nullable=False),
+    sa.Column('timecode', sa.Float(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['interview_id'], ['interviews.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_mistakes_interview_id'), 'mistakes', ['interview_id'], unique=False)
     op.create_table('model_runs',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('interview_id', sa.Uuid(), nullable=False),
@@ -89,6 +103,20 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_model_runs_interview_id'), 'model_runs', ['interview_id'], unique=False)
+    op.create_table('qa_pairs',
+    sa.Column('id', sa.Uuid(), nullable=False),
+    sa.Column('interview_id', sa.Uuid(), nullable=False),
+    sa.Column('question', sa.Text(), nullable=False),
+    sa.Column('candidate_answer', sa.Text(), nullable=False),
+    sa.Column('right_answer', sa.Text(), nullable=False),
+    sa.Column('value', sa.Float(), nullable=False),
+    sa.Column('topic', sa.String(length=128), nullable=True),
+    sa.Column('timecode', sa.Float(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['interview_id'], ['interviews.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_qa_pairs_interview_id'), 'qa_pairs', ['interview_id'], unique=False)
     op.create_table('reports',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('interview_id', sa.Uuid(), nullable=False),
@@ -102,17 +130,20 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_reports_interview_id'), 'reports', ['interview_id'], unique=False)
-    op.create_table('scores',
+    op.create_table('summaries',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('interview_id', sa.Uuid(), nullable=False),
-    sa.Column('dimension', sa.String(length=64), nullable=False),
-    sa.Column('value', sa.Float(), nullable=False),
-    sa.Column('rubric_version', sa.String(length=32), nullable=True),
+    sa.Column('strengths', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+    sa.Column('gaps', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+    sa.Column('dev_plan', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+    sa.Column('qa_avg', sa.Float(), nullable=True),
+    sa.Column('weak_qas', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+    sa.Column('critical_mistakes', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['interview_id'], ['interviews.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id')
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('interview_id')
     )
-    op.create_index(op.f('ix_scores_interview_id'), 'scores', ['interview_id'], unique=False)
     op.create_table('transcript_segments',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('interview_id', sa.Uuid(), nullable=False),
@@ -126,50 +157,22 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_transcript_segments_interview_id'), 'transcript_segments', ['interview_id'], unique=False)
-    op.create_table('qa_pairs',
-    sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('interview_id', sa.Uuid(), nullable=False),
-    sa.Column('question_seg_id', sa.Uuid(), nullable=True),
-    sa.Column('answer_seg_ids', postgresql.ARRAY(sa.UUID()), nullable=False),
-    sa.Column('topic', sa.String(length=128), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['interview_id'], ['interviews.id'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['question_seg_id'], ['transcript_segments.id'], ondelete='SET NULL'),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_qa_pairs_interview_id'), 'qa_pairs', ['interview_id'], unique=False)
-    op.create_table('analysis_issues',
-    sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('interview_id', sa.Uuid(), nullable=False),
-    sa.Column('qa_id', sa.Uuid(), nullable=True),
-    sa.Column('severity', sa.Enum('low', 'med', 'high', name='issue_severity'), nullable=False),
-    sa.Column('type', sa.String(length=64), nullable=False),
-    sa.Column('quote', sa.Text(), nullable=False),
-    sa.Column('correction', sa.Text(), nullable=False),
-    sa.Column('rationale', sa.Text(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['interview_id'], ['interviews.id'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['qa_id'], ['qa_pairs.id'], ondelete='SET NULL'),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_analysis_issues_interview_id'), 'analysis_issues', ['interview_id'], unique=False)
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
-    op.drop_index(op.f('ix_analysis_issues_interview_id'), table_name='analysis_issues')
-    op.drop_table('analysis_issues')
-    op.drop_index(op.f('ix_qa_pairs_interview_id'), table_name='qa_pairs')
-    op.drop_table('qa_pairs')
     op.drop_index(op.f('ix_transcript_segments_interview_id'), table_name='transcript_segments')
     op.drop_table('transcript_segments')
-    op.drop_index(op.f('ix_scores_interview_id'), table_name='scores')
-    op.drop_table('scores')
+    op.drop_table('summaries')
     op.drop_index(op.f('ix_reports_interview_id'), table_name='reports')
     op.drop_table('reports')
+    op.drop_index(op.f('ix_qa_pairs_interview_id'), table_name='qa_pairs')
+    op.drop_table('qa_pairs')
     op.drop_index(op.f('ix_model_runs_interview_id'), table_name='model_runs')
     op.drop_table('model_runs')
+    op.drop_index(op.f('ix_mistakes_interview_id'), table_name='mistakes')
+    op.drop_table('mistakes')
     op.drop_index(op.f('ix_jobs_interview_id'), table_name='jobs')
     op.drop_table('jobs')
     op.drop_index(op.f('ix_interviews_user_id'), table_name='interviews')

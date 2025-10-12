@@ -1,5 +1,4 @@
 from .admin import AdminRepository
-from .analysis import AnalysisRepository
 from .auth import AuthRepository, AuthTokens
 from .interviews import InterviewsRepository
 from .jobs import JobsRepository
@@ -10,7 +9,6 @@ from .uploads import UploadsRepository
 
 __all__ = [
     "AdminRepository",
-    "AnalysisRepository",
     "AuthRepository",
     "AuthTokens",
     "InterviewsRepository",

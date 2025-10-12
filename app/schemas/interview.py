@@ -42,6 +42,10 @@ class InterviewCreateRequest(APIModel):
     priority: str = Field(default="standard")
 
 
+class InterviewUpdateRequest(APIModel):
+    title: str | None = Field(...)
+
+
 class InterviewCreateResponse(APIModel):
     interview: Interview
     job: Job
