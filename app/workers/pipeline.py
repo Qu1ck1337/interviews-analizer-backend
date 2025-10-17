@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +24,10 @@ from app.workers.services.qa_evaluator import QAEvaluation, QAEvaluator
 from app.workers.services.transcription import WhisperTranscriber
 
 logger = logging.getLogger(__name__)
+
+SEGMENT_UUID_NAMESPACE = UUID("94a0ae9d-7f15-4a31-b348-5fec5f9c2c40")
+MISTAKE_UUID_NAMESPACE = UUID("9cce7c90-2cbd-4ed1-8660-0fba27c0a048")
+QA_UUID_NAMESPACE = UUID("2eebd494-e1f8-4d7c-aafd-92a0d0fb90c1")
 
 
 class InterviewProcessingPipeline:
@@ -83,9 +87,7 @@ class InterviewProcessingPipeline:
                     interview.duration_sec = duration
 
                 mistakes, qa_eval, mistakes_md, qa_md = await self._stage_analysis(job, interview, segments)
-                study_guide, json_report = self._build_reports(
-                    mistakes, qa_eval, mistakes_md, qa_md, segments
-                )
+                study_guide, json_report = self._build_reports(mistakes, qa_eval, mistakes_md, qa_md)
                 await self._persist_outputs(
                     interview.id,
                     mistakes,
@@ -205,56 +207,26 @@ class InterviewProcessingPipeline:
         logger.info("Interview %s processed successfully", interview.id)
 
     async def _persist_transcripts(self, interview_id: UUID, segments: Sequence[Dict[str, Any]]) -> None:
-        await self.session.execute(
-            delete(models.TranscriptSegment).where(models.TranscriptSegment.interview_id == interview_id)
-        )
-        entities = []
-        for segment in segments:
-            entities.append(
-                models.TranscriptSegment(
-                    interview_id=interview_id,
-                    t_start=float(segment.get("start", 0) or 0),
-                    t_end=float(segment.get("end", 0) or 0),
-                    speaker=str(segment.get("speaker", "Unknown")),
-                    text=str(segment.get("text", "")),
-                    confidence=self._extract_confidence(segment),
-                )
-            )
-        self.session.add_all(entities)
+        payload = self._prepare_segments_payload(interview_id, segments)
+        await self.session.execute(delete(models.Transcript).where(models.Transcript.interview_id == interview_id))
+        transcript = models.Transcript(interview_id=interview_id, segments=payload)
+        self.session.add(transcript)
 
     async def _persist_mistakes(self, interview_id: UUID, mistakes: MistakesAnalysis) -> None:
-        await self.session.execute(delete(models.Mistake).where(models.Mistake.interview_id == interview_id))
-        entities = []
-        for issue in mistakes.issues:
-            entities.append(
-                models.Mistake(
-                    interview_id=interview_id,
-                    title=issue.type,
-                    severity=self._map_severity(issue.severity),
-                    tags=issue.tags or [],
-                    quote=issue.quote,
-                    correction=issue.correction,
-                    timecode=self._timestamp_to_seconds(issue.timestamp),
-                )
-            )
-        self.session.add_all(entities)
+        payload = self._prepare_mistakes_payload(interview_id, mistakes)
+        await self.session.execute(
+            delete(models.MistakeBundle).where(models.MistakeBundle.interview_id == interview_id)
+        )
+        bundle = models.MistakeBundle(interview_id=interview_id, items=payload)
+        self.session.add(bundle)
 
     async def _persist_qa(self, interview_id: UUID, qa_eval: QAEvaluation) -> None:
-        await self.session.execute(delete(models.QAPair).where(models.QAPair.interview_id == interview_id))
-        entities = []
-        for item in qa_eval.items:
-            entities.append(
-                models.QAPair(
-                    interview_id=interview_id,
-                    question=item.question,
-                    candidate_answer=item.answer_summary,
-                    right_answer=item.ideal_answer,
-                    value=float(item.correctness_score),
-                    topic=item.topic,
-                    timecode=self._timestamp_to_seconds(item.timestamp),
-                )
-            )
-        self.session.add_all(entities)
+        payload = self._prepare_qa_payload(interview_id, qa_eval)
+        await self.session.execute(
+            delete(models.QABundle).where(models.QABundle.interview_id == interview_id)
+        )
+        bundle = models.QABundle(interview_id=interview_id, items=payload)
+        self.session.add(bundle)
 
     async def _persist_summary(
         self,
@@ -331,7 +303,6 @@ class InterviewProcessingPipeline:
         qa_eval: QAEvaluation,
         mistakes_markdown: str,
         qa_markdown: str,
-        segments: Sequence[Dict[str, Any]],
     ) -> tuple[str, dict[str, Any]]:
         study_guide = self._build_study_guide(mistakes, qa_eval)
         json_payload = {
@@ -346,15 +317,6 @@ class InterviewProcessingPipeline:
                 "items": [self._qa_item_to_dict(item) for item in qa_eval.items],
                 "by_topic": qa_eval.summary.by_topic,
             },
-            "segments": [
-                {
-                    "start": float(segment.get("start", 0) or 0),
-                    "end": float(segment.get("end", 0) or 0),
-                    "speaker": segment.get("speaker"),
-                    "text": segment.get("text"),
-                }
-                for segment in segments
-            ],
         }
         return study_guide, json_payload
 
@@ -456,22 +418,22 @@ class InterviewProcessingPipeline:
         return destination
 
     async def _load_existing_segments(self, interview_id: UUID) -> list[dict[str, Any]]:
-        stmt = (
-            select(models.TranscriptSegment)
-            .where(models.TranscriptSegment.interview_id == interview_id)
-            .order_by(models.TranscriptSegment.t_start.asc())
+        transcript = await self.session.get(models.Transcript, interview_id)
+        if not transcript or not transcript.segments:
+            return []
+        sorted_segments = sorted(
+            transcript.segments,
+            key=lambda item: float(item.get("start", 0) or 0),
         )
-        result = await self.session.execute(stmt)
-        segments = result.scalars().all()
         return [
             {
-                "start": float(segment.t_start),
-                "end": float(segment.t_end),
-                "speaker": segment.speaker,
-                "text": segment.text,
-                "confidence": segment.confidence,
+                "start": float(segment.get("start", 0) or 0),
+                "end": float(segment.get("end", 0) or 0),
+                "speaker": segment.get("speaker"),
+                "text": segment.get("text"),
+                "confidence": segment.get("confidence"),
             }
-            for segment in segments
+            for segment in sorted_segments
         ]
 
     async def _resolve_job(self, job_id: UUID | None, interview_id: UUID) -> models.Job:
@@ -525,14 +487,14 @@ class InterviewProcessingPipeline:
 
     async def _reset_outputs(self, interview_id: UUID, *, keep_transcripts: bool) -> None:
         model_classes: list[Any] = [
-            models.QAPair,
-            models.Mistake,
+            models.QABundle,
+            models.MistakeBundle,
             models.Summary,
             models.Report,
             models.ModelRun,
         ]
         if not keep_transcripts:
-            model_classes.append(models.TranscriptSegment)
+            model_classes.append(models.Transcript)
         for model_cls in model_classes:
             await self.session.execute(delete(model_cls).where(model_cls.interview_id == interview_id))
 
@@ -599,14 +561,14 @@ class InterviewProcessingPipeline:
         except Exception:
             return 0.0
 
-    def _map_severity(self, severity: str) -> MistakeSeverity:
+    def _normalize_severity(self, severity: str) -> str:
         mapping = {
-            "high": MistakeSeverity.high,
-            "medium": MistakeSeverity.med,
-            "med": MistakeSeverity.med,
-            "low": MistakeSeverity.low,
+            "high": MistakeSeverity.high.value,
+            "medium": MistakeSeverity.med.value,
+            "med": MistakeSeverity.med.value,
+            "low": MistakeSeverity.low.value,
         }
-        return mapping.get(severity.lower(), MistakeSeverity.med)
+        return mapping.get(severity.lower(), MistakeSeverity.med.value)
 
     def _extract_confidence(self, segment: Dict[str, Any]) -> float | None:
         for key in ("confidence", "avg_logprob"):
@@ -649,6 +611,109 @@ class InterviewProcessingPipeline:
 
         body = json.dumps({"ns": namespace, "payload": payload}, ensure_ascii=False).encode("utf-8")
         return sha256(body).hexdigest()
+
+    def _prepare_mistakes_payload(
+        self,
+        interview_id: UUID,
+        mistakes: MistakesAnalysis,
+    ) -> list[dict[str, Any]]:
+        prepared: list[dict[str, Any]] = []
+        for index, issue in enumerate(mistakes.issues):
+            severity = self._normalize_severity(issue.severity)
+            timecode = self._timestamp_to_seconds(issue.timestamp)
+            prepared.append(
+                {
+                    "id": str(self._mistake_uuid(interview_id, index, issue.type, issue.timestamp, issue.quote)),
+                    "title": issue.type,
+                    "severity": severity,
+                    "tags": issue.tags or [],
+                    "quote": issue.quote,
+                    "correction": issue.correction,
+                    "timecode": timecode,
+                    "timestamp": issue.timestamp,
+                    "explanation": issue.explanation,
+                }
+            )
+        return prepared
+
+    def _prepare_qa_payload(
+        self,
+        interview_id: UUID,
+        qa_eval: QAEvaluation,
+    ) -> list[dict[str, Any]]:
+        prepared: list[dict[str, Any]] = []
+        for index, item in enumerate(qa_eval.items):
+            timecode = self._timestamp_to_seconds(item.timestamp)
+            prepared.append(
+                {
+                    "id": str(self._qa_uuid(interview_id, index, item.question, item.timestamp)),
+                    "question": item.question,
+                    "candidate_answer": item.answer_summary,
+                    "right_answer": item.ideal_answer,
+                    "value": float(item.correctness_score or 0.0),
+                    "topic": item.topic,
+                    "timecode": timecode,
+                    "timestamp": item.timestamp,
+                    "verdict": item.verdict,
+                    "what_to_improve": item.what_to_improve or [],
+                    "missing_points": item.missing_points or [],
+                    "followup_recommendations": item.followup_recommendations or [],
+                }
+            )
+        return prepared
+
+    def _prepare_segments_payload(
+        self,
+        interview_id: UUID,
+        segments: Sequence[Dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        prepared: list[dict[str, Any]] = []
+        for index, segment in enumerate(segments):
+            start = float(segment.get("start", 0) or 0)
+            end = float(segment.get("end", 0) or 0)
+            text = str(segment.get("text", ""))
+            payload = {
+                "id": segment.get("id") or str(self._segment_uuid(interview_id, index, start, end, text)),
+                "start": start,
+                "end": end,
+                "speaker": str(segment.get("speaker", "Unknown")),
+                "text": text,
+                "confidence": self._extract_confidence(segment),
+            }
+            prepared.append(payload)
+        return prepared
+
+    def _segment_uuid(
+        self,
+        interview_id: UUID,
+        index: int,
+        start: float,
+        end: float,
+        text: str,
+    ) -> UUID:
+        basis = f"{interview_id}:{index}:{start}:{end}:{text}"
+        return uuid5(SEGMENT_UUID_NAMESPACE, basis)
+
+    def _mistake_uuid(
+        self,
+        interview_id: UUID,
+        index: int,
+        title: str,
+        timestamp: str,
+        quote: str,
+    ) -> UUID:
+        basis = f"{interview_id}:{index}:{title}:{timestamp}:{quote}"
+        return uuid5(MISTAKE_UUID_NAMESPACE, basis)
+
+    def _qa_uuid(
+        self,
+        interview_id: UUID,
+        index: int,
+        question: str,
+        timestamp: str,
+    ) -> UUID:
+        basis = f"{interview_id}:{index}:{question}:{timestamp}"
+        return uuid5(QA_UUID_NAMESPACE, basis)
 
 
 async def run_pipeline(interview_id: UUID, job_id: UUID | None = None, *, rebuild: bool = False) -> None:

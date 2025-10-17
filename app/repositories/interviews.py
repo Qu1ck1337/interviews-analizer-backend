@@ -16,6 +16,11 @@ from app.integrations.broker import BrokerClient
 from app.schemas import interview as interview_schema
 from app.schemas import job as job_schema
 
+ACTIVE_JOB_STATES = {
+    job_schema.JobState.PENDING,
+    job_schema.JobState.RUNNING,
+}
+
 
 @dataclass
 class InterviewsRepository:
@@ -166,6 +171,8 @@ class InterviewsRepository:
         if not interview or interview.user_id != user_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
 
+        await self._assert_no_active_job(interview_id)
+
         if payload:
             if payload.lang:
                 interview.lang = payload.lang
@@ -244,3 +251,19 @@ class InterviewsRepository:
     def _hash_payload(self, payload: interview_schema.InterviewCreateRequest) -> str:
         data = payload.model_dump()
         return json.dumps(data, sort_keys=True, separators=(",", ":"))
+
+    async def _assert_no_active_job(self, interview_id: UUID) -> None:
+        stmt = (
+            select(models.Job.id)
+            .where(
+                models.Job.interview_id == interview_id,
+                models.Job.state.in_(ACTIVE_JOB_STATES),
+            )
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        if result.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Interview is already being processed",
+            )

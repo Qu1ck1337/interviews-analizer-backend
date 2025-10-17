@@ -2,15 +2,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Optional
-from uuid import UUID
+from typing import Any, Optional
+from uuid import UUID, uuid5
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models
 from app.schemas import transcript as transcript_schema
+
+SEGMENT_UUID_NAMESPACE = UUID("94a0ae9d-7f15-4a31-b348-5fec5f9c2c40")
 
 
 @dataclass
@@ -32,25 +33,41 @@ class TranscriptRepository:
     ) -> transcript_schema.TranscriptList:
         await self._assert_access(interview_id, user_id)
 
-        stmt = select(models.TranscriptSegment).where(models.TranscriptSegment.interview_id == interview_id)
-        if speaker:
-            stmt = stmt.where(models.TranscriptSegment.speaker == speaker)
-        if query:
-            stmt = stmt.where(models.TranscriptSegment.text.ilike(f"%{query}%"))
-        if t_from is not None:
-            stmt = stmt.where(models.TranscriptSegment.t_end >= t_from)
-        if t_to is not None:
-            stmt = stmt.where(models.TranscriptSegment.t_start <= t_to)
-        if min_conf is not None:
-            stmt = stmt.where(models.TranscriptSegment.confidence >= min_conf)
+        raw_segments = await self._load_segments(interview_id)
+        normalized = [self._normalize_segment(interview_id, segment, idx) for idx, segment in enumerate(raw_segments)]
 
-        count_stmt = stmt.with_only_columns(func.count()).order_by(None)
-        total = int(await self.session.scalar(count_stmt) or 0)
+        filtered: list[dict[str, Any]] = []
+        q_lower = query.lower() if query else None
+        for segment in normalized:
+            if speaker and segment["speaker"] != speaker:
+                continue
+            if q_lower and q_lower not in segment["text"].lower():
+                continue
+            if t_from is not None and segment["end"] < t_from:
+                continue
+            if t_to is not None and segment["start"] > t_to:
+                continue
+            if min_conf is not None:
+                conf = segment["confidence"]
+                if conf is None or conf < min_conf:
+                    continue
+            filtered.append(segment)
 
-        stmt = stmt.order_by(models.TranscriptSegment.t_start).offset((page - 1) * page_size).limit(page_size)
-        result = await self.session.execute(stmt)
-        segments = result.scalars().all()
-        items = [transcript_schema.TranscriptSegment.model_validate(seg, from_attributes=True) for seg in segments]
+        total = len(filtered)
+        offset = (page - 1) * page_size
+        page_items = filtered[offset : offset + page_size]
+        items = [
+            transcript_schema.TranscriptSegment(
+                id=UUID(segment["id"]),
+                interview_id=interview_id,
+                t_start=segment["start"],
+                t_end=segment["end"],
+                speaker=segment["speaker"],
+                text=segment["text"],
+                confidence=segment["confidence"],
+            )
+            for segment in page_items
+        ]
 
         return transcript_schema.TranscriptList(
             items=items,
@@ -67,13 +84,20 @@ class TranscriptRepository:
         format: str,
     ) -> tuple[str, bytes | str]:
         await self._assert_access(interview_id, user_id)
-        stmt = (
-            select(models.TranscriptSegment)
-            .where(models.TranscriptSegment.interview_id == interview_id)
-            .order_by(models.TranscriptSegment.t_start)
-        )
-        result = await self.session.execute(stmt)
-        segments = [transcript_schema.TranscriptSegment.model_validate(seg, from_attributes=True) for seg in result.scalars().all()]
+        raw_segments = await self._load_segments(interview_id)
+        normalized = [self._normalize_segment(interview_id, segment, idx) for idx, segment in enumerate(raw_segments)]
+        segments = [
+            transcript_schema.TranscriptSegment(
+                id=UUID(segment["id"]),
+                interview_id=interview_id,
+                t_start=segment["start"],
+                t_end=segment["end"],
+                speaker=segment["speaker"],
+                text=segment["text"],
+                confidence=segment["confidence"],
+            )
+            for segment in normalized
+        ]
 
         if format == "json":
             payload = transcript_schema.TranscriptList(
@@ -92,10 +116,51 @@ class TranscriptRepository:
             return "text/vtt", self._to_vtt(segments)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported format")
 
+    async def _load_segments(self, interview_id: UUID) -> list[dict[str, Any]]:
+        transcript = await self.session.get(models.Transcript, interview_id)
+        if not transcript or not transcript.segments:
+            return []
+        return sorted(
+            transcript.segments,
+            key=lambda item: float(item.get("start", 0) or 0),
+        )
+
     async def _assert_access(self, interview_id: UUID, user_id: UUID) -> None:
         interview = await self.session.get(models.Interview, interview_id)
         if not interview or interview.user_id != user_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
+
+    def _normalize_segment(self, interview_id: UUID, data: dict[str, Any], index: int) -> dict[str, Any]:
+        def to_float(value: Any) -> float:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return 0.0
+
+        def to_optional_float(value: Any) -> float | None:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return None
+
+        start = to_float(data.get("start"))
+        end = to_float(data.get("end"))
+        speaker = str(data.get("speaker") or "Unknown")
+        text = str(data.get("text") or "")
+        confidence = to_optional_float(data.get("confidence"))
+        segment_id = str(data.get("id") or self._segment_uuid(interview_id, index, start, end, text))
+        return {
+            "id": segment_id,
+            "start": start,
+            "end": end,
+            "speaker": speaker,
+            "text": text,
+            "confidence": confidence,
+        }
+
+    def _segment_uuid(self, interview_id: UUID, index: int, start: float, end: float, text: str) -> UUID:
+        basis = f"{interview_id}:{index}:{start}:{end}:{text}"
+        return uuid5(SEGMENT_UUID_NAMESPACE, basis)
 
     def _format_timestamp(self, seconds: float, for_vtt: bool = False) -> str:
         delta = timedelta(seconds=seconds)

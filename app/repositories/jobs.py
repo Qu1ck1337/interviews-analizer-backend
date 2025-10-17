@@ -42,22 +42,30 @@ class JobsRepository:
         if not job:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
 
+        job_id = job.id
+
         async def generator():
             while True:
-                await self.session.refresh(job)
+                job_instance = await self.session.get(
+                    models.Job,
+                    job_id,
+                    populate_existing=True,
+                )
+                if not job_instance:
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
                 payload = job_schema.SSEProgressEvent(
-                    job_id=job.id,
-                    step=job.current_step,
-                    state=job.state,
-                    progress=float(job.progress) if job.progress is not None else None,
+                    job_id=job_instance.id,
+                    step=job_instance.current_step,
+                    state=job_instance.state,
+                    progress=float(job_instance.progress) if job_instance.progress is not None else None,
                 )
                 yield self._format_event("progress", payload)
-                if job.state in TERMINAL_STATES:
+                if job_instance.state in TERMINAL_STATES:
                     done_payload = job_schema.SSEProgressEvent(
-                        job_id=job.id,
-                        step=job.current_step,
-                        state=job.state,
-                        progress=float(job.progress) if job.progress is not None else None,
+                        job_id=job_instance.id,
+                        step=job_instance.current_step,
+                        state=job_instance.state,
+                        progress=float(job_instance.progress) if job_instance.progress is not None else None,
                     )
                     yield self._format_event("done", done_payload)
                     break

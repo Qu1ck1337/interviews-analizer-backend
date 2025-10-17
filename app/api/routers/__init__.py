@@ -4,7 +4,7 @@ from fastapi import APIRouter, FastAPI
 
 from app.core.config import settings
 
-from . import admin, auth, interviews, jobs, qa, reports, transcript, uploads
+from . import admin, auth, interviews, jobs, qa, reports, uploads
 
 
 def get_api_router() -> APIRouter:
@@ -13,7 +13,6 @@ def get_api_router() -> APIRouter:
     router.include_router(uploads.router, tags=["Uploads"])
     router.include_router(interviews.router, tags=["Interviews"])
     router.include_router(jobs.router, tags=["Jobs"])
-    router.include_router(transcript.router, tags=["Transcript"])
     router.include_router(qa.router, tags=["Reports"])
     router.include_router(reports.router, tags=["Reports"])
     router.include_router(admin.router, tags=["Admin"])

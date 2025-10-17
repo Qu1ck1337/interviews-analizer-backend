@@ -30,9 +30,21 @@ class Interview(Base):
 
     user: Mapped["User"] = relationship(back_populates="interviews")
     jobs: Mapped[list["Job"]] = relationship(back_populates="interview", cascade="all, delete-orphan")
-    transcript_segments: Mapped[list["TranscriptSegment"]] = relationship(back_populates="interview", cascade="all, delete-orphan")
-    qa_pairs: Mapped[list["QAPair"]] = relationship(back_populates="interview", cascade="all, delete-orphan")
-    mistakes: Mapped[list["Mistake"]] = relationship(back_populates="interview", cascade="all, delete-orphan")
+    transcript: Mapped["Transcript | None"] = relationship(
+        back_populates="interview",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+    qa_bundle: Mapped["QABundle | None"] = relationship(
+        back_populates="interview",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+    mistake_bundle: Mapped["MistakeBundle | None"] = relationship(
+        back_populates="interview",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
     summary: Mapped["Summary | None"] = relationship(back_populates="interview", cascade="all, delete-orphan", uselist=False)
     reports: Mapped[list["Report"]] = relationship(back_populates="interview", cascade="all, delete-orphan")
     model_runs: Mapped[list["ModelRun"]] = relationship(back_populates="interview", cascade="all, delete-orphan")
@@ -40,9 +52,9 @@ class Interview(Base):
 
 from app.db.models.job import Job  # noqa: E402
 from app.db.models.user import User  # noqa: E402
-from app.db.models.transcript import TranscriptSegment  # noqa: E402
-from app.db.models.qa import QAPair  # noqa: E402
-from app.db.models.analysis import Mistake, Summary  # noqa: E402
+from app.db.models.transcript import Transcript  # noqa: E402
+from app.db.models.qa import QABundle  # noqa: E402
+from app.db.models.analysis import MistakeBundle, Summary  # noqa: E402
 from app.db.models.report import Report  # noqa: E402
 from app.db.models.model_run import ModelRun  # noqa: E402
 

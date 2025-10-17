@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
 
 from pydantic import Field, RootModel
 
 from app.schemas.base import APIModel
-from app.schemas.qa import QAPair
-
 
 class ReportLink(APIModel):
     uri: str
@@ -33,6 +31,24 @@ class MistakeList(APIModel):
     items: List[Mistake]
 
 
+class SummaryWeakQA(APIModel):
+    timestamp: Union[str, float, None] = None
+    topic: Optional[str] = None
+    score: Optional[float] = None
+    question: str = ""
+    verdict: Optional[str] = None
+    improve: Optional[Union[str, List[str]]] = None
+    missing: Optional[Union[str, List[str]]] = None
+
+
+class SummaryCriticalMistake(APIModel):
+    timestamp: Union[str, float, None] = None
+    type: str = ""
+    quote: Optional[str] = None
+    explanation: Optional[str] = None
+    correction: Optional[str] = None
+
+
 class Summary(APIModel):
     id: UUID
     interview_id: UUID
@@ -40,6 +56,6 @@ class Summary(APIModel):
     gaps: List[str]
     dev_plan: List[str]
     qa_avg: Optional[float] = None
-    weak_qas: List[QAPair] = Field(default_factory=list)
-    critical_mistakes: List[Mistake] = Field(default_factory=list)
+    weak_qas: List[SummaryWeakQA] = Field(default_factory=list)
+    critical_mistakes: List[SummaryCriticalMistake] = Field(default_factory=list)
     created_at: datetime

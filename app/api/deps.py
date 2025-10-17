@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Security, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, settings
@@ -94,17 +95,23 @@ async def get_admin_repository(
     return AdminRepository(session=session)
 
 
+bearer_scheme = HTTPBearer(auto_error=False)
+
 async def _extract_token(
     request: Request,
-    authorization: str | None = Header(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
 ) -> str:
     token: str | None = None
     if settings.use_cookie_auth:
         token = request.cookies.get("access_token")
-    if not token and authorization:
-        scheme, _, param = authorization.partition(" ")
-        if scheme.lower() == "bearer" and param:
-            token = param
+    if not token and credentials:
+        token = credentials.credentials
+    if not token:
+        authorization = request.headers.get("Authorization")
+        if authorization:
+            scheme, _, param = authorization.partition(" ")
+            if scheme.lower() == "bearer" and param:
+                token = param
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     return token

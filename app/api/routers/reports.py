@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -15,19 +16,20 @@ router = APIRouter(prefix="")
 @router.get("/interviews/{interview_id}/report")
 async def get_report(
     interview_id: UUID,
-    format: str = Query(..., pattern="^(pdf|md|json)$"),
+    format: Literal["md", "json"] = Query(...),
     current_user=Depends(deps.get_current_user),
     repository: ReportsRepository = Depends(deps.get_reports_repository),
 ) -> Response:
+    format_value = str(format)
     content_type, payload = await repository.get_report(
         interview_id=interview_id,
         user_id=current_user.id,
-        format=format,
+        format=format_value,
     )
     if isinstance(payload, report_schema.ReportLink):
         return JSONResponse(content=payload.model_dump())
     if isinstance(payload, report_schema.ReportJson):
-        return JSONResponse(content=payload.model_dump().get("__root__", {}))
+        return JSONResponse(content=payload.root)
     if isinstance(payload, bytes):
         return Response(content=payload, media_type=content_type)
     return Response(content=str(payload), media_type=content_type)

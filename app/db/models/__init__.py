@@ -1,23 +1,23 @@
-from .analysis import Mistake, MistakeSeverity, Summary
+from .analysis import MistakeBundle, MistakeSeverity, Summary
 from .idempotency import IdempotencyKey
 from .interview import Interview
 from .job import Job
 from .model_run import ModelRun
-from .qa import QAPair
+from .qa import QABundle
 from .report import Report
-from .transcript import TranscriptSegment
+from .transcript import Transcript
 from .user import User
 
 __all__ = [
-    "Mistake",
+    "MistakeBundle",
     "MistakeSeverity",
     "Summary",
     "IdempotencyKey",
     "Interview",
     "Job",
     "ModelRun",
-    "QAPair",
+    "QABundle",
     "Report",
-    "TranscriptSegment",
+    "Transcript",
     "User",
 ]
