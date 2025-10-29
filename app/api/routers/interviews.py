@@ -52,6 +52,15 @@ async def get_interview(
     return await repository.get_interview(interview_id=interview_id, user_id=current_user.id)
 
 
+@router.get("/{interview_id}/media", response_model=interview_schema.InterviewMediaLink)
+async def get_interview_media_link(
+    interview_id: UUID,
+    current_user=Depends(deps.get_current_user),
+    repository: InterviewsRepository = Depends(deps.get_interviews_repository),
+) -> interview_schema.InterviewMediaLink:
+    return await repository.get_media_link(interview_id=interview_id, user_id=current_user.id)
+
+
 @router.patch("/{interview_id}", response_model=interview_schema.Interview)
 async def update_interview(
     interview_id: UUID,

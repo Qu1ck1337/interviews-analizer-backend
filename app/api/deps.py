@@ -61,8 +61,9 @@ async def get_uploads_repository(
 async def get_interviews_repository(
     session: AsyncSession = Depends(get_db_session),
     broker: BrokerClient = Depends(get_broker),
+    storage: StorageClient = Depends(get_storage_client),
 ) -> InterviewsRepository:
-    return InterviewsRepository(session=session, broker=broker)
+    return InterviewsRepository(session=session, broker=broker, storage=storage)
 
 
 async def get_jobs_repository(

@@ -49,6 +49,19 @@ class S3StorageClient(StorageClient):
         headers = {"Content-Type": content_type}
         return PresignedUrl(url=url, key=key, headers=headers, expires_in_sec=settings.presign_ttl_seconds)
 
+    async def presign_get_object(self, *, key: str) -> PresignedUrl:
+        client = self._get_client()
+        url = await asyncio.to_thread(
+            client.generate_presigned_url,
+            "get_object",
+            Params={
+                "Bucket": settings.storage_bucket,
+                "Key": key,
+            },
+            ExpiresIn=settings.presign_ttl_seconds,
+        )
+        return PresignedUrl(url=url, key=key, headers={}, expires_in_sec=settings.presign_ttl_seconds)
+
     async def presign_multipart_start(self, *, key: str, content_type: str) -> tuple[str, str]:
         client = self._get_client()
         response = await asyncio.to_thread(

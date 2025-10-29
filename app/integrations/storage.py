@@ -17,6 +17,9 @@ class StorageClient:
     async def presign_put_object(self, *, key: str, content_type: str, size_bytes: int) -> PresignedUrl:
         raise NotImplementedError
 
+    async def presign_get_object(self, *, key: str) -> PresignedUrl:
+        raise NotImplementedError
+
     async def presign_multipart_start(self, *, key: str, content_type: str) -> tuple[str, str]:
         raise NotImplementedError
 

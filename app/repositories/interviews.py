@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db import models
 from app.integrations.broker import BrokerClient
+from app.integrations.storage import StorageClient
 from app.schemas import interview as interview_schema
 from app.schemas import job as job_schema
 
@@ -26,6 +27,7 @@ ACTIVE_JOB_STATES = {
 class InterviewsRepository:
     session: AsyncSession
     broker: BrokerClient
+    storage: StorageClient
 
     async def list_interviews(
         self,
@@ -138,6 +140,26 @@ class InterviewsRepository:
             last_job=job_schema.Job.model_validate(last_job, from_attributes=True) if last_job else None,
         )
 
+    async def get_media_link(
+        self,
+        *,
+        interview_id: UUID,
+        user_id: UUID,
+    ) -> interview_schema.InterviewMediaLink:
+        interview = await self.session.get(models.Interview, interview_id)
+        if not interview or interview.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
+
+        scheme, value = self._parse_media_uri(interview.media_uri)
+        if scheme == "http":
+            return interview_schema.InterviewMediaLink(url=value, expires_in_sec=None)
+
+        if scheme == "s3":
+            presigned = await self.storage.presign_get_object(key=value)
+            return interview_schema.InterviewMediaLink(url=presigned.url, expires_in_sec=presigned.expires_in_sec)
+
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported media source")
+
     async def update_interview(
         self,
         *,
@@ -247,6 +269,21 @@ class InterviewsRepository:
             response_payload=response.model_dump_json(),
         )
         self.session.add(record)
+
+    def _parse_media_uri(self, media_uri: str) -> tuple[str, str]:
+        if not media_uri:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
+        if media_uri.startswith("s3://"):
+            _, _, remainder = media_uri.partition("s3://")
+            bucket, _, key = remainder.partition("/")
+            if not key:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
+            if bucket and settings.storage_bucket and bucket != settings.storage_bucket:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid media bucket")
+            return "s3", key
+        if media_uri.startswith("http://") or media_uri.startswith("https://"):
+            return "http", media_uri
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported media URI scheme")
 
     def _hash_payload(self, payload: interview_schema.InterviewCreateRequest) -> str:
         data = payload.model_dump()

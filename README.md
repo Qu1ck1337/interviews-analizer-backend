@@ -96,6 +96,23 @@ celery -A app.workers.celery_app worker --loglevel=info
 pytest
 ```
 
+## Веб-интерфейс
+В директории `frontend/` расположен клиент на React. Запуск:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+При необходимости укажите базовый URL API в `.env.local`:
+
+```
+VITE_API_BASE_URL="http://localhost:8080/v1"
+```
+
+Для воспроизведения медиа добавлен эндпоинт `GET /v1/interviews/{interview_id}/media`, возвращающий временную ссылку на файл в S3.
+
 ## Следующие шаги
 1. Оптимизировать производительность пайплайна (кеш транскрипций, GPU/CPU профили, повторное использование моделей).
 2. Объединить вызовы LLM с интерфейсом `LLMProvider` и централизовать учёт токенов/стоимости.

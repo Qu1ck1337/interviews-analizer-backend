@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     # SSE / progress settings
     sse_keepalive_interval_sec: int = 15
 
+    # CORS
+    cors_allow_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    cors_allow_credentials: bool = True
+    cors_allow_methods: list[str] = Field(default_factory=lambda: ["*"])
+    cors_allow_headers: list[str] = Field(default_factory=lambda: ["*"])
+
     # Misc
     log_level: str = "INFO"
     environment: Literal["development", "staging", "production", "test"] = "development"

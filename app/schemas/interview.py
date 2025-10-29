@@ -60,3 +60,8 @@ class RebuildRequest(APIModel):
     lang: Optional[str] = None
     model: Optional[str] = None
     flags: dict[str, bool] | None = None
+
+
+class InterviewMediaLink(APIModel):
+    url: str
+    expires_in_sec: int | None = None
