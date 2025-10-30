@@ -25,15 +25,15 @@ dependencies = [
     "email-validator (>=2.2.0,<3.0.0)",
     "httpx (>=0.27.0,<0.28.0)",
     "tenacity (>=9.0.0,<10.0.0)",
-    "pytest (>=8.4.2,<9.0.0)"
+    "pytest (>=8.4.2,<9.0.0)",
+    "langchain (>=1.0.2,<2.0.0)",
+    "langchain-core (>=0.3.0,<2.0.0)",
+    "langchain-google-genai (>=3.0.0,<4.0.0)",
+    "whisperx (>=3.7.4,<4.0.0)",
+    "ffmpeg-python (>=0.2.0,<0.3.0)"
 ]
 
 [project.optional-dependencies]
-analysis = [
-    "langchain (>=0.3.27,<0.4.0)",
-    "langchain-google-genai (>=0.1.0)",
-    "google-generativeai (>=0.3.0)"
-]
 transcription = [
     "whisperx (>=3.4.2,<4.0.0)",
     "torch (>=2.0.0)",

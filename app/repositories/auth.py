@@ -95,9 +95,11 @@ class AuthRepository:
 
     def build_auth_response(self, user: models.User, tokens: AuthTokens | None) -> auth_schema.AuthResponse:
         bearer_token = tokens.access if tokens else None
+        refresh_token = tokens.refresh if tokens else None
         return auth_schema.AuthResponse(
             user=user_schema.User.model_validate(user, from_attributes=True),
             token=bearer_token,
+            refresh_token=refresh_token,
         )
 
     def _create_access_token(self, subject: str, expires_delta: timedelta | None = None) -> str:
@@ -115,6 +117,13 @@ class AuthRepository:
 
     def get_password_hash(self, password: str) -> str:
         return pwd_context.hash(password)
+
+    async def refresh_tokens(self, refresh_token: str) -> AuthTokens:
+        """Обновляет access и refresh токены используя валидный refresh токен"""
+        user = await self.decode_token(refresh_token, token_type="refresh")
+        if not user.is_active:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User inactive")
+        return self.create_tokens(str(user.id))
 
     async def decode_token(self, token: str, token_type: str = "access") -> models.User:
         try:

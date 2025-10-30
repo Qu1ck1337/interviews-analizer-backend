@@ -480,7 +480,9 @@ class InterviewProcessingPipeline:
         await self.session.rollback()
         job.state = JobState.FAILED
         job.error = error[:512]
-        job.current_step = job.current_step or "failed"
+        # Avoid triggering lazy-load after rollback: read cached value from __dict__
+        cached_step = job.__dict__.get("current_step")
+        job.current_step = cached_step or "failed"
         job.finished_at = datetime.now(timezone.utc)
         interview.status = InterviewStatus.failed
         await self.session.commit()

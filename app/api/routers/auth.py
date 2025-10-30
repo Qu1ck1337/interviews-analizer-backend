@@ -34,6 +34,29 @@ async def login(
     return auth_repository.build_auth_response(user, tokens)
 
 
+@router.post("/refresh", response_model=auth_schema.RefreshTokenResponse)
+async def refresh_token(
+    payload: auth_schema.RefreshTokenRequest,
+    response: Response,
+    auth_repository: AuthRepository = Depends(deps.get_auth_repository),
+) -> auth_schema.RefreshTokenResponse:
+    tokens = await auth_repository.refresh_tokens(payload.refresh_token)
+    auth_repository.attach_tokens(response, tokens)
+    return auth_schema.RefreshTokenResponse(
+        access_token=tokens.access,
+        refresh_token=tokens.refresh,
+    )
+
+
+@router.post("/logout")
+async def logout(
+    response: Response,
+    auth_repository: AuthRepository = Depends(deps.get_auth_repository),
+) -> dict[str, str]:
+    auth_repository.clear_tokens(response)
+    return {"message": "Successfully logged out"}
+
+
 @router.get("/me", response_model=user_schema.User)
 async def get_me(current_user: user_schema.User = Depends(deps.get_current_user_schema)) -> user_schema.User:
     return current_user

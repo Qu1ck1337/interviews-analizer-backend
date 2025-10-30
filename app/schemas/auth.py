@@ -19,3 +19,13 @@ class AuthLoginRequest(APIModel):
 class AuthResponse(APIModel):
     user: User
     token: str | None = Field(default=None, description="Bearer JWT (если используется bearerAuth)")
+    refresh_token: str | None = Field(default=None, description="Refresh JWT для обновления access токена")
+
+
+class RefreshTokenRequest(APIModel):
+    refresh_token: str
+
+
+class RefreshTokenResponse(APIModel):
+    access_token: str
+    refresh_token: str
