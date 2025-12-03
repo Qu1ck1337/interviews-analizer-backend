@@ -6826,10 +6826,12 @@ files = [
 cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and python_version < \"3.14\"", "cffi (>=2.0.0b) ; platform_python_implementation != \"PyPy\" and python_version >= \"3.14\""]
 
 [extras]
+all = ["ffmpeg-python", "langchain", "langchain-core", "langchain-google-genai", "pyannote.audio", "torch", "torchaudio", "transformers", "whisperx"]
+analysis = ["langchain", "langchain-core", "langchain-google-genai"]
 dev = ["httpx", "pytest", "pytest-asyncio", "ruff"]
 transcription = ["ffmpeg-python", "pyannote.audio", "torch", "torchaudio", "transformers", "whisperx"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.13"
-content-hash = "0589be3ec318925c357731e6c6556609d72687cfc74518fea0e16a948c19911b"
+content-hash = "07089442127a5a18e58863356bf409a49983bcd9512bd2812089569537eecfe4"

@@ -34,88 +34,77 @@ app/
 - S3‑совместимое хранилище (AWS S3, MinIO и т.п.)
 
 Для полного контура обработки можно установить дополнительные группы зависимостей:
-- `pip install .[transcription]` — WhisperX + диаризация
-- `pip install .[analysis]` — LangChain + Gemini
+- `poetry install --extras "analysis"` — LangChain + Gemini
+- `poetry install --extras "transcription"` — WhisperX + диаризация
+- `poetry install --extras "all"` — полный набор для API и Celery (LLM + транскрипция)
 
-## Установка
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
-```
-Инструменты для разработки:
-```bash
-pip install -e .[dev]
-```
+## Локальный запуск шаг за шагом
+1. **Подготовьте окружение**
+   ```bash
+   # Установка виртуального окружения
+   python3 -m venv .venv
+   source .venv/bin/activate
 
-## Настройки
-Конфигурация задаётся через переменные окружения (поддерживается `.env`). Важные ключи:
+   # Установка пакетного менеджера poetry
+   pip install poetry
 
-| Переменная | Описание | Значение по умолчанию |
-| --- | --- | --- |
-| `APP_NAME` | название сервиса | Tech Interview Analyzer API |
-| `API_PREFIX` | базовый префикс API | `/v1` |
-| `DATABASE_URL` | DSN для SQLAlchemy | `postgresql+psycopg://postgres:postgres@localhost:5432/interview_analyzer` |
-| `BROKER_URL` | брокер Celery | `amqp://guest:guest@localhost:5672/` |
-| `RESULT_BACKEND` | backend Celery | `redis://localhost:6379/1` |
-| `STORAGE_BUCKET` | бакет для медиа/отчётов | `interviews` |
-| `STORAGE_ENDPOINT_URL` | кастомный endpoint S3 | `None` |
-| `JWT_SECRET_KEY` | секрет для подписи JWT (≥16 символов) | `change-me-now-please` |
-| `USE_COOKIE_AUTH` | включить HttpOnly‑cookie | `true` |
+   # База: зависимости API + Celery
+   poetry install --no-root
+   # или полный набор (LLM + транскрипция для воркеров)
+   poetry install --extras "all" --no-root
+   ```
 
-Полный список параметров см. в `app/core/config.py`.
+2. **Создайте `.env`**
+   ```env
+   APP_NAME=Tech Interview Analyzer API
+   API_PREFIX=/v1
+   DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/interview_analyzer
 
-## Миграции БД
-```bash
-# после изменения моделей
-alembic revision --autogenerate -m "description"
+   BROKER_URL=amqp://guest:guest@localhost:5672/
+   RESULT_BACKEND=redis://localhost:6379/1
 
-# применение
-alembic upgrade head
+   STORAGE_ENDPOINT_URL=http://localhost:9000
+   STORAGE_ACCESS_KEY=minio_admin
+   STORAGE_SECRET_KEY=minio_admin_password
+   STORAGE_REGION=us-east-1
+   STORAGE_USE_PATH_STYLE=true
+   STORAGE_BUCKET=interviews
 
-# пример отката
-alembic downgrade -1
-```
+   JWT_SECRET_KEY=change-me-to-32-chars-minimum
+   JWT_ALGORITHM=HS256
+   # Внешняя LLM
+   LLM_PROVIDER=google-genai
+   LLM_MODEL_DEFAULT=gemini-1.5-pro
+   ENABLE_LOCAL_LLM=false
+   LOG_LEVEL=INFO
+   ENVIRONMENT=development
 
-## Запуск API
-```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
-```
-- OpenAPI: `http://localhost:8080/openapi.json`
-- Swagger UI: `http://localhost:8080/docs`
+   GOOGLE_API_KEY=<your_google_api_key>
+   HF_TOKEN=<your_hf_token>
+   ```
+   Примечание: если хотите отключить внешние вызовы (stub‑LLM), поменяйте `LLM_PROVIDER=stub` и уберите `GOOGLE_API_KEY`.
 
-## Фоновые воркеры
-Celery обрабатывает задачи, созданные API.
-```bash
-celery -A app.workers.celery_app worker --loglevel=info
-```
-При росте нагрузки можно развести очереди (transcription, diarization, analysis, reports).
+3. **Поднимите инфраструктуру (Docker Compose)**  
+   Минимальный набор: Postgres (для API), Redis (результаты Celery), RabbitMQ (брокер задач), S3/MinIO (файлы/отчёты). Все сервисы описаны в `docker-compose.yml`.
+   ```bash
+   docker-compose up -d
+   ```
+   Порты по умолчанию: Postgres `5432`, Redis `6379`, RabbitMQ `5672` + панель `15672`, MinIO `9000` + консоль `9001`.
+   Доступы: RabbitMQ — `guest/guest` (панель http://localhost:15672), MinIO — `minio_admin/minio_admin_password` (консоль http://localhost:9001, endpoint http://localhost:9000). Учётки совпадают с переменными из `.env`.
 
-## Тесты
-```bash
-pytest
-```
+   !!!Также необходимо зайти в minio и создать бакет с тем же названием, что и в .env
 
-## Веб-интерфейс
-В директории `frontend/` расположен клиент на React. Запуск:
+4. **Накатите миграции**
+   ```bash
+   alembic upgrade head
+   ```
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+5. **Запустите приложение и фонового воркера**
+   ```bash
+   # API
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 
-При необходимости укажите базовый URL API в `.env.local`:
+   # Celery воркер (отдельный терминал)
+   celery -A app.workers.celery_app worker --loglevel=info
+   ```
 
-```
-VITE_API_BASE_URL="http://localhost:8080/v1"
-```
-
-Для воспроизведения медиа добавлен эндпоинт `GET /v1/interviews/{interview_id}/media`, возвращающий временную ссылку на файл в S3.
-
-## Следующие шаги
-1. Оптимизировать производительность пайплайна (кеш транскрипций, GPU/CPU профили, повторное использование моделей).
-2. Объединить вызовы LLM с интерфейсом `LLMProvider` и централизовать учёт токенов/стоимости.
-3. Добавить кеширование и метрики (Redis, Prometheus) плюс наблюдаемость.
-4. Укрепить аутентификацию (ротация refresh‑токенов, logout) и лимитирование запросов.
-5. Расширить автоматические тесты (юнит, интеграционные, контрактные по OpenAPI).

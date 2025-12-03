@@ -126,7 +126,10 @@ class QAEvaluator:
         base = (
             "Ты — ведущий технический интервьюер. Найди вопросы интервьюера и оцени ответы кандидата.\n"
             "Для каждого Q&A укажи тему, сложность, сделай краткий summary ответа, эталон, поставь оценку 0-10, "
-            "вердикт (correct|partially_correct|incorrect|unclear) и рекомендации.\n"
+            "вердикт (correct|partially_correct|incorrect|unclear) и рекомендации. "
+            "Всегда отвечай на языке транскрипта (по умолчанию русском); все текстовые поля "
+            "(question, answer_summary, ideal_answer, рекомендации) пиши на языке транскрипта, "
+            "а enum-значения оставляй как в схеме.\n"
         )
         constraints = ""
         if isinstance(self.max_items_hint, int) and self.max_items_hint > 0:
