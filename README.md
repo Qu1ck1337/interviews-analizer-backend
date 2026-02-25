@@ -10,6 +10,8 @@
 - Фильтрация и экспорт транскриптов (txt/json/vtt/srt), выдача Q&A, списка ошибок и итоговой сводки.
 - Выдача отчётов (PDF/Markdown/JSON), сохранённых моделью.
 - Админский просмотр ModelRun для аудита вызовов LLM.
+- Техническая SEO‑поддержка: `robots.txt`, `sitemap.xml`, корректный `410 Gone` для удалённого публичного маршрута.
+- Публичная интеграция внешнего API (Stack Exchange) с retry, timeout, rate limit и fallback‑режимом.
 
 ## Структура проекта
 ```
@@ -58,6 +60,7 @@ app/
    ```env
    APP_NAME=Tech Interview Analyzer API
    API_PREFIX=/v1
+   SITE_BASE_URL=http://localhost:5173
    DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/interview_analyzer
 
    BROKER_URL=amqp://guest:guest@localhost:5672/
@@ -76,6 +79,14 @@ app/
    LLM_PROVIDER=google-genai
    LLM_MODEL_DEFAULT=gemini-1.5-pro
    ENABLE_LOCAL_LLM=false
+
+   EXTERNAL_API_TIMEOUT_SEC=5
+   EXTERNAL_API_RETRY_ATTEMPTS=3
+   EXTERNAL_API_RATE_LIMIT_PER_MIN=30
+   STACKEXCHANGE_API_BASE_URL=https://api.stackexchange.com/2.3
+   STACKEXCHANGE_SITE=stackoverflow
+   # опционально, если есть ключ
+   STACKEXCHANGE_API_KEY=
    LOG_LEVEL=INFO
    ENVIRONMENT=development
 
@@ -107,4 +118,3 @@ app/
    # Celery воркер (отдельный терминал)
    celery -A app.workers.celery_app worker --loglevel=info
    ```
-

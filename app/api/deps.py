@@ -10,11 +10,13 @@ from app.core.config import Settings, settings
 from app.db import models
 from app.db.session import get_db_session
 from app.integrations.broker import BrokerClient
+from app.integrations.learning_resources import InMemoryRateLimiter, LearningResourcesClient
 from app.integrations.storage import StorageClient
 from app.repositories.admin import AdminRepository
 from app.repositories.auth import AuthRepository
 from app.repositories.interviews import InterviewsRepository
 from app.repositories.jobs import JobsRepository
+from app.repositories.learning_resources import LearningResourcesRepository
 from app.repositories.qa import QARepository
 from app.repositories.reports import ReportsRepository
 from app.repositories.transcript import TranscriptRepository
@@ -45,6 +47,16 @@ def _storage_client_factory() -> StorageClient:
 
 async def get_storage_client() -> StorageClient:
     return _storage_client_factory()
+
+
+@lru_cache
+def _learning_resources_client_factory() -> LearningResourcesClient:
+    limiter = InMemoryRateLimiter(max_calls=settings.external_api_rate_limit_per_min)
+    return LearningResourcesClient(limiter=limiter)
+
+
+async def get_learning_resources_client() -> LearningResourcesClient:
+    return _learning_resources_client_factory()
 
 
 async def get_auth_repository(session: AsyncSession = Depends(get_db_session)) -> AuthRepository:
@@ -94,6 +106,12 @@ async def get_admin_repository(
     session: AsyncSession = Depends(get_db_session),
 ) -> AdminRepository:
     return AdminRepository(session=session)
+
+
+async def get_learning_resources_repository(
+    client: LearningResourcesClient = Depends(get_learning_resources_client),
+) -> LearningResourcesRepository:
+    return LearningResourcesRepository(client=client)
 
 
 bearer_scheme = HTTPBearer(auto_error=False)

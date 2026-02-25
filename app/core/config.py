@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     docs_url: str | None = "/docs"
     redoc_url: str | None = "/redoc"
     openapi_url: str = "/openapi.json"
+    site_base_url: AnyHttpUrl = "http://localhost:5173"
 
     # Security / auth
     jwt_secret_key: str = Field(default="change-me-now-please", min_length=16)
@@ -54,6 +55,14 @@ class Settings(BaseSettings):
     llm_provider: str = "stub"
     llm_model_default: str = "gemini-1.5-pro"
     enable_local_llm: bool = False
+
+    # External API integration (Stack Exchange)
+    external_api_timeout_sec: float = 5.0
+    external_api_retry_attempts: int = 3
+    external_api_rate_limit_per_min: int = 30
+    stackexchange_api_base_url: AnyHttpUrl = "https://api.stackexchange.com/2.3"
+    stackexchange_site: str = "stackoverflow"
+    stackexchange_api_key: str | None = None
 
     # SSE / progress settings
     sse_keepalive_interval_sec: int = 15

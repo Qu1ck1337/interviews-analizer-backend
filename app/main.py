@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.routers import register_routers
 from app.core.config import settings
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
             allow_methods=settings.cors_allow_methods,
             allow_headers=settings.cors_allow_headers,
         )
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     register_routers(app)
 
