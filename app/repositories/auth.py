@@ -97,7 +97,7 @@ class AuthRepository:
         bearer_token = tokens.access if tokens else None
         refresh_token = tokens.refresh if tokens else None
         return auth_schema.AuthResponse(
-            user=user_schema.User.model_validate(user, from_attributes=True),
+            user=user_schema.User.from_db(user),
             token=bearer_token,
             refresh_token=refresh_token,
         )

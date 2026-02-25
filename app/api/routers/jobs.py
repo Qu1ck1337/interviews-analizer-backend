@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Path
 from sse_starlette.sse import EventSourceResponse
 
 from app.api import deps
+from app.core.rbac import Permission
 from app.schemas import job as job_schema
 from app.repositories.jobs import JobsRepository
 
@@ -15,7 +16,7 @@ router = APIRouter(prefix="")
 @router.get("/interviews/{interview_id}/jobs/latest", response_model=job_schema.Job)
 async def get_latest_job(
     interview_id: UUID = Path(..., example="00000000-0000-0000-0000-000000000000"),
-    current_user=Depends(deps.get_current_user),
+    current_user=Depends(deps.require_permissions(Permission.job_read)),
     repository: JobsRepository = Depends(deps.get_jobs_repository),
 ) -> job_schema.Job:
     return await repository.latest_job(interview_id=interview_id, user_id=current_user.id)
@@ -24,7 +25,7 @@ async def get_latest_job(
 @router.get("/jobs/{job_id}", response_model=job_schema.Job)
 async def get_job(
     job_id: UUID,
-    current_user=Depends(deps.get_current_user),
+    current_user=Depends(deps.require_permissions(Permission.job_read)),
     repository: JobsRepository = Depends(deps.get_jobs_repository),
 ) -> job_schema.Job:
     return await repository.get_job(job_id=job_id, user_id=current_user.id)
@@ -69,7 +70,7 @@ progress_stream_response = {
 )
 async def stream_progress(
     interview_id: UUID = Path(..., example="00000000-0000-0000-0000-000000000000"),
-    current_user=Depends(deps.get_current_user),
+    current_user=Depends(deps.require_permissions(Permission.job_read)),
     repository: JobsRepository = Depends(deps.get_jobs_repository),
 ) -> EventSourceResponse:
     stream = await repository.stream_progress(interview_id=interview_id, user_id=current_user.id)

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
 from app.api import deps
+from app.core.rbac import Permission
 from app.schemas import transcript as transcript_schema
 from app.repositories.transcript import TranscriptRepository
 
@@ -23,7 +24,7 @@ async def list_transcript_segments(
     min_conf: Optional[float] = Query(None, alias="min_conf"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
-    current_user=Depends(deps.get_current_user),
+    current_user=Depends(deps.require_permissions(Permission.transcript_read)),
     repository: TranscriptRepository = Depends(deps.get_transcript_repository),
 ) -> transcript_schema.TranscriptList:
     return await repository.list_segments(
@@ -43,7 +44,7 @@ async def list_transcript_segments(
 async def export_transcript(
     interview_id: UUID,
     format: str = Query(..., pattern="^(txt|json|vtt|srt)$"),
-    current_user=Depends(deps.get_current_user),
+    current_user=Depends(deps.require_permissions(Permission.transcript_read)),
     repository: TranscriptRepository = Depends(deps.get_transcript_repository),
 ) -> Response:
     content_type, payload = await repository.export(

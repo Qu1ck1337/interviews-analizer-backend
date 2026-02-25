@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rbac import Permission, permissions_for_role
 from app.core.config import Settings, settings
 from app.db import models
 from app.db.session import get_db_session
@@ -130,4 +131,21 @@ async def get_current_user_schema(
 ) -> "app.schemas.user.User":
     from app.schemas.user import User as UserSchema
 
-    return UserSchema.model_validate(user, from_attributes=True)
+    return UserSchema.from_db(user)
+
+
+def require_permissions(*required: Permission):
+    required_values = {permission.value for permission in required}
+
+    async def dependency(current_user: models.User = Depends(get_current_user)) -> models.User:
+        if not required_values:
+            return current_user
+
+        granted_values = {
+            permission.value for permission in permissions_for_role(getattr(current_user, "role", None))
+        }
+        if not required_values.issubset(granted_values):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+        return current_user
+
+    return dependency

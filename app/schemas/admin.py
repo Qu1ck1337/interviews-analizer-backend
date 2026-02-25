@@ -4,7 +4,9 @@ from datetime import datetime
 from typing import List
 from uuid import UUID
 
+from app.core.rbac import Role
 from app.schemas.base import APIModel
+from app.schemas.user import User
 
 
 class ModelRun(APIModel):
@@ -21,3 +23,11 @@ class ModelRun(APIModel):
 
 class ModelRunList(APIModel):
     items: List[ModelRun]
+
+
+class UpdateUserRoleRequest(APIModel):
+    role: Role
+
+
+class UpdateUserRoleResponse(APIModel):
+    user: User

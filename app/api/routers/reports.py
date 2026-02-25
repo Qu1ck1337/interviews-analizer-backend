@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, Response
 
 from app.api import deps
+from app.core.rbac import Permission
 from app.schemas import report as report_schema
 from app.repositories.reports import ReportsRepository
 
@@ -17,7 +18,7 @@ router = APIRouter(prefix="")
 async def get_report(
     interview_id: UUID,
     format: Literal["md", "json"] = Query(...),
-    current_user=Depends(deps.get_current_user),
+    current_user=Depends(deps.require_permissions(Permission.report_read)),
     repository: ReportsRepository = Depends(deps.get_reports_repository),
 ) -> Response:
     format_value = str(format)
@@ -38,7 +39,7 @@ async def get_report(
 @router.get("/interviews/{interview_id}/mistakes", response_model=report_schema.MistakeList)
 async def list_mistakes(
     interview_id: UUID,
-    current_user=Depends(deps.get_current_user),
+    current_user=Depends(deps.require_permissions(Permission.report_read)),
     repository: ReportsRepository = Depends(deps.get_reports_repository),
 ) -> report_schema.MistakeList:
     return await repository.list_mistakes(interview_id=interview_id, user_id=current_user.id)
@@ -47,7 +48,7 @@ async def list_mistakes(
 @router.get("/interviews/{interview_id}/summary", response_model=report_schema.Summary)
 async def get_summary(
     interview_id: UUID,
-    current_user=Depends(deps.get_current_user),
+    current_user=Depends(deps.require_permissions(Permission.report_read)),
     repository: ReportsRepository = Depends(deps.get_reports_repository),
 ) -> report_schema.Summary:
     return await repository.get_summary(interview_id=interview_id, user_id=current_user.id)
