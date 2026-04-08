@@ -108,3 +108,30 @@ app/
    celery -A app.workers.celery_app worker --loglevel=info
    ```
 
+## Тестирование
+Тестовая модель и риски зафиксированы в [docs/testing_model.md](docs/testing_model.md).
+
+### Быстрые команды
+```bash
+# Все тесты + покрытие
+./.venv/bin/pytest
+
+# Только unit
+./.venv/bin/pytest -m unit
+
+# Только integration
+./.venv/bin/pytest -m integration
+
+# Только e2e
+./.venv/bin/pytest -m e2e
+```
+
+### Что покрывается
+- Unit: сервисная логика и граничные случаи (`auth`, `uploads`, `transcript`).
+- Integration: endpoint’ы FastAPI, коды ответов, структура payload, ошибки валидации.
+- E2E: сквозной сценарий пользовательской сессии и CRUD по интервью.
+
+### Правила качества
+- Разделение тестов по папкам: `tests/unit`, `tests/integration`, `tests/e2e`.
+- Именование: `test_<module>.py` и `test_<behavior>_<expected_result>`.
+- Минимальный порог покрытия backend: `55%` (`pytest-cov`).
